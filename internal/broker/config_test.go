@@ -71,17 +71,49 @@ func TestParsePolicyRejectsBadPermission(t *testing.T) {
 	}
 }
 
-func TestParsePolicyRejectsRepositoriesField(t *testing.T) {
+func TestParsePolicyRepositories(t *testing.T) {
 	td := testTrustDomain(t)
-	_, err := ParsePolicy(
-		"spiffe_id=spiffe://example.org/agent/opencode;repositories=owner/a;permissions=contents=write",
+	policy, err := ParsePolicy(
+		"spiffe_id=spiffe://example.org/agent/opencode;repositories=owner/a,owner/b;permissions=contents=write,workflows=write",
 		td, 42,
 	)
-	if err == nil {
-		t.Fatal("expected an error")
+	if err != nil {
+		t.Fatalf("ParsePolicy: %v", err)
 	}
-	if !strings.Contains(err.Error(), "unknown policy field") {
-		t.Fatalf("error = %v, want unknown policy field", err)
+	if len(policy.Repositories) != 2 || policy.Repositories[0] != "owner/a" || policy.Repositories[1] != "owner/b" {
+		t.Fatalf("repositories = %v, want [owner/a owner/b]", policy.Repositories)
+	}
+
+	for _, bad := range []string{
+		"spiffe_id=spiffe://example.org/agent/opencode;repositories=;permissions=contents=write",
+		"spiffe_id=spiffe://example.org/agent/opencode;repositories=no-slash;permissions=contents=write",
+		"spiffe_id=spiffe://example.org/agent/opencode;repositories=owner/a,;permissions=contents=write",
+		"spiffe_id=spiffe://example.org/agent/opencode;repositories=owner/..;permissions=contents=write",
+	} {
+		if _, err := ParsePolicy(bad, td, 42); err == nil {
+			t.Fatalf("ParsePolicy(%q) succeeded, want error", bad)
+		}
+	}
+
+	keyPath, key := testKeyFile(t)
+	cfg := &Config{
+		ListenAddr:  ":8443",
+		TrustDomain: td,
+		CacheSkew:   5 * time.Minute,
+		GitHub: GitHubConfig{
+			AppID:          1,
+			InstallationID: 42,
+			PrivateKeyFile: keyPath,
+		},
+		Key: key,
+		Policies: []Policy{{
+			SPIFFEID:     policy.SPIFFEID,
+			Repositories: []string{"not-a-repo"},
+			Permissions:  map[string]string{"contents": "read"},
+		}},
+	}
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "invalid repository") {
+		t.Fatalf("Validate error = %v, want invalid repository", err)
 	}
 }
 

@@ -148,6 +148,14 @@ pkgs.testers.nixosTest {
               pull_requests = "write";
             };
           }
+          {
+            spiffeID = clientID;
+            repositories = [ "example/workflows-repo" ];
+            permissions = {
+              contents = "read";
+              workflows = "write";
+            };
+          }
         ];
       };
     };
@@ -207,5 +215,19 @@ pkgs.testers.nixosTest {
 
     with subtest("policy-denied permissions fail"):
         machine.fail(token_cmd.replace("--permission contents=read", "--permission contents=write"))
+        machine.fail(token_cmd.replace("--permission contents=read", "--permission workflows=write"))
+
+    with subtest("repository-specific policy grants extra permissions only to its repo"):
+        workflows_cmd = (
+            token_cmd
+            .replace("--repository example/repo", "--repository example/workflows-repo")
+            .replace("--permission contents=read", "--permission workflows=write")
+        )
+        output = machine.wait_until_succeeds(workflows_cmd, timeout=180)
+        assert output.strip() == "ghs_test_token", output
+
+        request = json.loads(machine.succeed("cat /tmp/fake-github-request.json"))
+        assert request["repositories"] == ["workflows-repo"], request
+        assert request["permissions"] == {"workflows": "write"}, request
   '';
 }
