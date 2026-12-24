@@ -99,3 +99,71 @@ func TestAuthorize(t *testing.T) {
 		t.Fatalf("empty repo error = %v, want a non-forbidden error", err)
 	}
 }
+
+func TestAuthorizeRepositoryScopedPolicies(t *testing.T) {
+	insecure := Principal{Insecure: true}
+	scopedOnly := Principal{SELinuxType: "svc_scoped_t"}
+
+	// Wildcard policy precedes the repository-specific policy to verify
+	// specificity wins regardless of order.
+	cfg := &Config{Policies: []Policy{
+		{
+			Insecure:       true,
+			InstallationID: 7,
+			Permissions:    map[string]string{"contents": "write"},
+		},
+		{
+			Insecure:       true,
+			InstallationID: 7,
+			Repositories:   []string{"tomfitzhenry/xone"},
+			Permissions:    map[string]string{"contents": "write", "workflows": "write"},
+		},
+		{
+			SELinuxType:    "svc_scoped_t",
+			InstallationID: 9,
+			Repositories:   []string{"example/only"},
+			Permissions:    map[string]string{"contents": "read"},
+		},
+	}}
+
+	// Matching repo (case-insensitive) gets the repo-specific permissions by default.
+	_, perms, err := cfg.Authorize(insecure, TokenRequest{Repository: "TomFitzhenry/Xone"})
+	if err != nil {
+		t.Fatalf("xone default: %v", err)
+	}
+	if perms["contents"] != "write" || perms["workflows"] != "write" {
+		t.Fatalf("xone default perms = %v, want contents=write and workflows=write", perms)
+	}
+
+	// Explicit workflows=write succeeds on the matching repo.
+	_, perms, err = cfg.Authorize(insecure, TokenRequest{
+		Repository:  "tomfitzhenry/xone",
+		Permissions: map[string]string{"workflows": "write"},
+	})
+	if err != nil || perms["workflows"] != "write" || len(perms) != 1 {
+		t.Fatalf("xone explicit workflows: perms=%v err=%v", perms, err)
+	}
+
+	// Other repositories fall back to the wildcard policy without workflows.
+	_, perms, err = cfg.Authorize(insecure, TokenRequest{Repository: "tomfitzhenry/robofleet"})
+	if err != nil {
+		t.Fatalf("other repo default: %v", err)
+	}
+	if _, hasWorkflows := perms["workflows"]; hasWorkflows || perms["contents"] != "write" {
+		t.Fatalf("other repo default perms = %v, want only contents=write", perms)
+	}
+	if _, _, err := cfg.Authorize(insecure, TokenRequest{
+		Repository:  "tomfitzhenry/robofleet",
+		Permissions: map[string]string{"workflows": "write"},
+	}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("other repo workflows error = %v, want forbidden", err)
+	}
+
+	// A principal with only a repo-specific policy is denied on other repos.
+	if _, perms, err := cfg.Authorize(scopedOnly, TokenRequest{Repository: "example/only"}); err != nil || perms["contents"] != "read" {
+		t.Fatalf("scoped allowed repo: perms=%v err=%v", perms, err)
+	}
+	if _, _, err := cfg.Authorize(scopedOnly, TokenRequest{Repository: "example/other"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("scoped other repo error = %v, want forbidden", err)
+	}
+}

@@ -36,6 +36,7 @@ type Policy struct {
 	SELinuxType    string
 	Insecure       bool
 	InstallationID int64
+	Repositories   []string
 	Permissions    map[string]string
 }
 
@@ -118,6 +119,11 @@ func (c *Config) Validate() error {
 		if policy.InstallationID <= 0 {
 			return fmt.Errorf("policies[%d].installation_id is required", i)
 		}
+		for _, repo := range policy.Repositories {
+			if !validRepository(repo) {
+				return fmt.Errorf("policies[%d].repositories contains invalid repository %q", i, repo)
+			}
+		}
 		if len(policy.Permissions) == 0 {
 			return fmt.Errorf("policies[%d].permissions is required", i)
 		}
@@ -147,16 +153,19 @@ func validateSELinuxType(t string) error {
 //
 //	spiffe_id=spiffe://example.org/agent/opencode;permissions=contents=write,pull_requests=write
 //	selinux_type=svc_reader_t;permissions=contents=read
+//	insecure=true;repositories=owner/repo;permissions=contents=write,workflows=write
 //
-// The GitHub App installation determines which repositories are available; a
-// policy only grants permissions. installation_id is optional and defaults to
-// the global -installation-id.
+// repositories is optional; when omitted, the policy matches any repository on
+// the installation. installation_id is optional and defaults to the global
+// -installation-id.
 func ParsePolicy(raw string, trustDomain spiffeid.TrustDomain, defaultInstallationID int64) (Policy, error) {
 	var (
 		policy      Policy
 		spiffeRaw   string
 		selinuxRaw  string
 		insecureRaw string
+		reposRaw    string
+		hasRepos    bool
 		permsRaw    string
 		installRaw  string
 	)
@@ -172,6 +181,9 @@ func ParsePolicy(raw string, trustDomain spiffeid.TrustDomain, defaultInstallati
 			selinuxRaw = strings.TrimSpace(value)
 		case "insecure":
 			insecureRaw = strings.TrimSpace(value)
+		case "repositories":
+			hasRepos = true
+			reposRaw = strings.TrimSpace(value)
 		case "permissions":
 			permsRaw = strings.TrimSpace(value)
 		case "installation_id":
@@ -220,6 +232,18 @@ func ParsePolicy(raw string, trustDomain spiffeid.TrustDomain, defaultInstallati
 			return Policy{}, fmt.Errorf("selinux_type: %w", err)
 		}
 		policy.SELinuxType = selinuxRaw
+	}
+	if hasRepos {
+		if reposRaw == "" {
+			return Policy{}, fmt.Errorf("repositories must not be empty")
+		}
+		for _, repo := range strings.Split(reposRaw, ",") {
+			repo = strings.TrimSpace(repo)
+			if !validRepository(repo) {
+				return Policy{}, fmt.Errorf("repository %q must be owner/repo", repo)
+			}
+			policy.Repositories = append(policy.Repositories, repo)
+		}
 	}
 	if permsRaw == "" {
 		return Policy{}, fmt.Errorf("policy is missing permissions")

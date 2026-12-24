@@ -30,6 +30,9 @@ let
           "selinux_type=${policy.selinuxType}"
         else
           "insecure=true";
+      repositories = optionalString (policy.repositories != [ ]) (
+        ";repositories=${concatStringsSep "," policy.repositories}"
+      );
       permissions = concatStringsSep "," (
         map (name: "${name}=${policy.permissions.${name}}") (lib.attrNames policy.permissions)
       );
@@ -37,7 +40,7 @@ let
         ";installation_id=${toString policy.installationID}"
       );
     in
-    "${identity};permissions=${permissions}${installation}";
+    "${identity}${repositories};permissions=${permissions}${installation}";
 
   execArgs = [
     "-listen"
@@ -183,6 +186,11 @@ in
               type = types.nullOr types.int;
               default = null;
               description = "Optional per-policy installation ID.";
+            };
+            repositories = mkOption {
+              type = types.listOf types.str;
+              default = [ ];
+              description = "Optional list of owner/repo repositories this policy applies to. When empty, the policy matches any repository on the installation; repository-specific policies take precedence over wildcard policies for the same identity.";
             };
             permissions = mkOption {
               type = types.attrsOf (types.enum [ "read" "write" ]);

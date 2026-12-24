@@ -14,7 +14,7 @@ import (
 	"github.com/tomfitzhenry/github-token-broker/internal/broker"
 )
 
-const policyHelp = "policy: (spiffe_id=SPIFFE_ID|selinux_type=TYPE|insecure=true);permissions=name=read|write[,name=read|write...][;installation_id=N] (repeatable; the GitHub App installation restricts repositories)"
+const policyHelp = "policy: (spiffe_id=SPIFFE_ID|selinux_type=TYPE|insecure=true)[;repositories=owner/repo,...];permissions=name=read|write[,name=read|write...][;installation_id=N] (repeatable)"
 
 func main() {
 	var (

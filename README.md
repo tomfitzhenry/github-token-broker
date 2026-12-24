@@ -22,8 +22,9 @@ agent (X509-SVID) ── mTLS ──> broker ── GitHub App JWT ──> insta
 - The GitHub App private key never leaves the broker.
 - Tokens are installation tokens, scoped to a repository and a subset of the
   App's permissions.
-- Policies bind a SPIFFE ID to a permission set. The GitHub App installation is
-  the repository allowlist; the broker keeps no per-policy repository list.
+- Policies bind a caller identity to a permission set, optionally scoped to
+  specific repositories. By default (when `repositories` is omitted), the GitHub
+  App installation is the repository allowlist.
 - Tokens are cached in broker memory until shortly before their one-hour expiry.
 
 ## Status and known limitations
@@ -33,10 +34,11 @@ agent (X509-SVID) ── mTLS ──> broker ── GitHub App JWT ──> insta
   that pushes to an unprotected default branch.
 - The issued GitHub token is a bearer token. SPIFFE mTLS authenticates the
   request to the broker; it does not bind the token to the client after issue.
-- Repository scope comes from the GitHub App installation, not from policies.
-  Any identity whose policy grants a permission can request a token for any
-  repository the installation covers, subject only to that permission. Install
-  the App only on the repositories the broker should be able to reach.
+- By default, repository scope comes from the GitHub App installation rather
+  than from policies: any identity whose wildcard policy grants a permission can
+  request a token for any repository the installation covers, unless narrowed
+  with a per-policy `repositories` list. Install the App only on the
+  repositories the broker should be able to reach.
 - There is no token revocation, rate limiting, metrics endpoint, or persistent
   audit log yet.
 - The gRPC API and policy format are not yet stable.
@@ -134,7 +136,7 @@ There is no config file; everything is a flag.
 A policy is:
 
 ```text
-spiffe_id=SPIFFE_ID;permissions=name=read|write[,name=read|write...][;installation_id=N]
+(spiffe_id=SPIFFE_ID|selinux_type=TYPE|insecure=true)[;repositories=owner/repo[,owner/repo...]];permissions=name=read|write[,name=read|write...][;installation_id=N]
 ```
 
 Example:
@@ -146,16 +148,18 @@ Example:
   -installation-id 789012 \
   -private-key /etc/github-token-broker/app.pem \
   -policy 'spiffe_id=spiffe://example.org/agent/opencode;permissions=contents=write,pull_requests=write' \
+  -policy 'spiffe_id=spiffe://example.org/agent/opencode;repositories=example/fork;permissions=contents=write,pull_requests=write,workflows=write' \
   -policy 'spiffe_id=spiffe://example.org/agent/readonly;permissions=contents=read'
 ```
 
 An empty requested permission set means “all permissions in the matching
 policy”. A requested permission must be present in the policy and no stronger
-than the policy value (`read` < `write`). A policy only grants permissions; the
-GitHub App installation restricts which repositories are available. Each token
-is scoped to the one repository named in the request, and the requested
-repository must be a valid `owner/repo` name. A policy may override the global
-`-installation-id` with `;installation_id=N`.
+than the policy value (`read` < `write`). When `repositories` is omitted, a
+policy matches any repository on the GitHub App installation; a matching
+repository-specific policy takes precedence over a wildcard policy for the same
+identity. Each token is scoped to the one repository named in the request, and
+the requested repository must be a valid `owner/repo` name. A policy may
+override the global `-installation-id` with `;installation_id=N`.
 
 ## Run
 
