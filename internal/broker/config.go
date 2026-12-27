@@ -261,11 +261,3 @@ func ParsePolicies(raw []string, trustDomain spiffeid.TrustDomain, defaultInstal
 	}
 	return policies, nil
 }
-
-func validRepository(repository string) bool {
-	if repository == "" || strings.Contains(repository, "..") {
-		return false
-	}
-	parts := strings.Split(repository, "/")
-	return len(parts) == 2 && parts[0] != "" && parts[1] != ""
-}

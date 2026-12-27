@@ -25,7 +25,7 @@ func TestMint(t *testing.T) {
 	defer server.Close()
 
 	client := &Client{AppID: 123, Key: key, BaseURL: server.URL, HTTP: server.Client()}
-	token, err := client.Mint(context.Background(), 42, "example/repo", map[string]string{
+	token, err := client.Mint(context.Background(), 42, map[string]string{
 		"contents":      "write",
 		"pull_requests": "write",
 	})
@@ -41,9 +41,6 @@ func TestMint(t *testing.T) {
 	if gotAuth == "" || gotAuth[:7] != "Bearer " {
 		t.Fatalf("authorization = %q", gotAuth)
 	}
-	if len(gotBody.Repositories) != 1 || gotBody.Repositories[0] != "repo" {
-		t.Fatalf("repositories = %v", gotBody.Repositories)
-	}
 	if gotBody.Permissions["contents"] != "write" {
 		t.Fatalf("permissions = %v", gotBody.Permissions)
 	}
@@ -56,7 +53,7 @@ func TestMintAPIError(t *testing.T) {
 	}))
 	defer server.Close()
 	client := &Client{AppID: 123, Key: key, BaseURL: server.URL, HTTP: server.Client()}
-	if _, err := client.Mint(context.Background(), 42, "owner/repo", map[string]string{"contents": "read"}); err == nil {
+	if _, err := client.Mint(context.Background(), 42, map[string]string{"contents": "read"}); err == nil {
 		t.Fatal("expected an error")
 	}
 }

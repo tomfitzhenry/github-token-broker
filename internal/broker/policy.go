@@ -16,7 +16,6 @@ var ErrForbidden = errors.New("requested scope is not permitted")
 
 // TokenRequest is the authorization input for a MintToken RPC.
 type TokenRequest struct {
-	Repository  string            `json:"repository"`
 	Permissions map[string]string `json:"permissions,omitempty"`
 }
 
@@ -52,20 +51,9 @@ func (p Principal) matches(policy Policy) bool {
 	return false
 }
 
-// Authorize returns the policy and the exact permission set to mint. The
-// requested repository must be a valid owner/repo name; the GitHub App
-// installation, not the broker, restricts which repositories a policy can
-// cover. An empty request permission set means "all permissions granted to
-// this identity".
+// Authorize returns the policy and the exact permission set to mint. An empty
+// request permission set means "all permissions granted to this identity".
 func (c *Config) Authorize(principal Principal, req TokenRequest) (Policy, map[string]string, error) {
-	repository := strings.TrimSpace(req.Repository)
-	if repository == "" {
-		return Policy{}, nil, fmt.Errorf("repository is required")
-	}
-	if !validRepository(repository) {
-		return Policy{}, nil, fmt.Errorf("repository %q must be owner/repo", repository)
-	}
-
 	for _, policy := range c.Policies {
 		if !principal.matches(policy) {
 			continue

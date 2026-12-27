@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"path"
 	"strings"
 	"time"
 )
@@ -32,8 +31,7 @@ type Token struct {
 }
 
 type tokenRequest struct {
-	Repositories []string          `json:"repositories,omitempty"`
-	Permissions  map[string]string `json:"permissions,omitempty"`
+	Permissions map[string]string `json:"permissions,omitempty"`
 }
 
 type tokenResponse struct {
@@ -41,12 +39,11 @@ type tokenResponse struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-// Mint requests a token scoped to one repository and a subset of the App's
-// permissions. GitHub expects repository names, not "owner/name".
+// Mint requests an installation token covering all repositories in the App
+// installation, with a subset of the App's permissions.
 func (c *Client) Mint(
 	ctx context.Context,
 	installationID int64,
-	repository string,
 	permissions map[string]string,
 ) (Token, error) {
 	if c.AppID <= 0 || c.Key == nil {
@@ -54,9 +51,6 @@ func (c *Client) Mint(
 	}
 	if installationID <= 0 {
 		return Token{}, fmt.Errorf("githubapi: installation ID is required")
-	}
-	if repository == "" {
-		return Token{}, fmt.Errorf("githubapi: repository is required")
 	}
 
 	now := time.Now()
@@ -69,8 +63,7 @@ func (c *Client) Mint(
 	}
 
 	body, err := json.Marshal(tokenRequest{
-		Repositories: []string{path.Base(repository)},
-		Permissions:  permissions,
+		Permissions: permissions,
 	})
 	if err != nil {
 		return Token{}, err
