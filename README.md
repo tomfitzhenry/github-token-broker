@@ -20,10 +20,12 @@ agent (X509-SVID) ── mTLS ──> broker ── GitHub App JWT ──> insta
 - No public certificate: the broker's TLS identity is its SPIFFE X509-SVID.
 - Clients are authenticated by their SPIFFE ID and mTLS.
 - The GitHub App private key never leaves the broker.
-- Tokens are installation tokens, scoped to a repository and a subset of the
-  App's permissions.
-- Policies bind a SPIFFE ID to a permission set. The GitHub App installation is
-  the repository allowlist; the broker keeps no per-policy repository list.
+- Tokens are installation tokens covering all repositories in the GitHub App
+  installation, with the permissions specified by the caller's policy (or all
+  App permissions when a policy omits `permissions`).
+- Policies bind a caller identity to an optional permission set. The GitHub App
+  installation is the repository allowlist; the broker keeps no per-policy
+  repository list.
 - Tokens are cached in broker memory until shortly before their one-hour expiry.
 
 ## Status and known limitations
@@ -149,13 +151,11 @@ Example:
   -policy 'spiffe_id=spiffe://example.org/agent/readonly;permissions=contents=read'
 ```
 
-An empty requested permission set means “all permissions in the matching
-policy”. A requested permission must be present in the policy and no stronger
-than the policy value (`read` < `write`). A policy only grants permissions; the
-GitHub App installation restricts which repositories are available. Each token
-is scoped to the one repository named in the request, and the requested
-repository must be a valid `owner/repo` name. A policy may override the global
-`-installation-id` with `;installation_id=N`.
+Each policy decides the token scope for that identity. If `permissions` is
+omitted, the broker omits `permissions` from the GitHub API call and mints a
+maximal token with all permissions granted to the App installation. The GitHub
+App installation restricts which repositories are available. A policy may
+override the global `-installation-id` with `;installation_id=N`.
 
 ## Run
 
@@ -232,11 +232,9 @@ the agent socket is elsewhere.
 - the broker running from the NixOS module,
 - `agent-token` running as a registered workload.
 
-It verifies that the broker and client get X509-SVIDs, that the broker mints a
-repository/permission-scoped token, that the fake GitHub API receives the
-expected scoped request, that a different repository is now accepted (the broker
-no longer keeps a per-policy repository allowlist), and that a policy-denied
-permission is rejected.
+It verifies that the broker and client get X509-SVIDs, that the broker mints an
+installation-wide token with the policy's permissions, and that the fake GitHub
+API receives the expected request.
 
 ## gRPC API
 
@@ -259,17 +257,14 @@ message MintTokenResponse {
 }
 ```
 
-The broker selects the installation ID from policy; the client cannot request
-an arbitrary installation. An empty `permissions` map means all permissions in
-the matching policy. Values are `read` or `write`, and a requested permission
-must be present in the policy and no stronger than the policy value.
+The broker selects the installation ID and permissions from policy; the client
+cannot request a custom scope. Legacy `repository` and `permissions` fields on
+`MintTokenRequest` are ignored for wire compatibility with older clients.
 
 gRPC status mapping:
 
-- `InvalidArgument`: malformed request, missing or malformed repository
-  (`owner/repo`), invalid permission.
-- `Unauthenticated`: no client SVID (normally the mTLS handshake already fails).
-- `PermissionDenied`: SPIFFE ID or permission not covered by a policy.
+- `Unauthenticated`: no client identity (normally the mTLS handshake already fails).
+- `PermissionDenied`: caller identity does not match any policy.
 - `Unavailable`: GitHub token mint failed.
 - `ResourceExhausted`: expected for future rate limiting.
 
@@ -283,9 +278,6 @@ Git:
 bin/agent-token exec \
   --broker github-token-broker:8443 \
   --server-id spiffe://example.org/github-token-broker \
-  --repository example/repo \
-  --permission contents=write \
-  --permission pull_requests=write \
   -- git push origin HEAD:chore/example
 ```
 
@@ -295,9 +287,6 @@ bin/agent-token exec \
 bin/agent-token exec \
   --broker github-token-broker:8443 \
   --server-id spiffe://example.org/github-token-broker \
-  --repository example/repo \
-  --permission contents=write \
-  --permission pull_requests=write \
   -- gh pr create --base master --head chore/example
 ```
 
@@ -316,12 +305,10 @@ The file is mode 0600 and remains valid until the installation token expires.
 
 ### Running `gh` as the App
 
-`gh-via-spiffe` is a `gh` wrapper for interactive use: for the repository named
-by the checkout's `origin` remote it mints an installation token from the broker
-and runs the real `gh` with `GH_TOKEN` set. Outside a GitHub checkout, or when
-no token can be minted (no SPIRE agent, broker unreachable, repository not
-authorized by a policy), it falls back to `gh`'s normal authentication, so it is
-safe to alias everywhere.
+`gh-via-spiffe` is a `gh` wrapper for interactive use: it mints an installation
+token from the broker and runs the real `gh` with `GH_TOKEN` set. When no token
+can be minted (no SPIRE agent or broker unreachable), it falls back to `gh`'s
+normal authentication, so it is safe to alias everywhere.
 
 ```sh
 nix run github:tomfitzhenry/github-token-broker#gh-via-spiffe -- pr list
@@ -345,18 +332,14 @@ mkdir -p ~/.local/bin
 ln -sf "$(command -v gh-via-spiffe)" ~/.local/bin/gh
 ```
 
-When a repository is detected it is also exported as `GH_REPO`, so `gh` works
-inside checkouts whose `origin` is not a plain GitHub URL (for example
-`gittuf::git@github.com:owner/repo` from the gittuf transport).
-
 Configuration is entirely environment-driven:
 
 | Variable | Meaning |
 | --- | --- |
 | `GH_VIA_SPIFFE_BROKER` | broker gRPC address, e.g. `host:8443` (required) |
-| `GH_VIA_SPIFFE_SERVER_ID` | SPIFFE ID the broker presents (required) |
-| `GH_VIA_SPIFFE_REPOSITORY` | `owner/repo` override; default derives it from `origin` |
-| `GH_VIA_SPIFFE_PERMISSIONS` | comma-separated `KEY=VALUE` list to request; default is the policy's permissions |
+| `GH_VIA_SPIFFE_AUTH` | `spiffe` (default), `peersec`, or `insecure` |
+| `GH_VIA_SPIFFE_SERVER_ID` | SPIFFE ID the broker presents (required for `spiffe`) |
+| `GH_VIA_SPIFFE_SERVER_SELINUX_TYPE` | expected broker SELinux type (optional for `peersec`) |
 | `SPIFFE_ENDPOINT_SOCKET` | Workload API socket, if not the default |
 
 ## Security notes
