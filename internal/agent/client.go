@@ -130,12 +130,9 @@ func (c *Client) Close() error {
 	return first
 }
 
-// Token requests an installation token covering all repositories in the App
-// installation for the requested permission set.
-func (c *Client) Token(ctx context.Context, permissions map[string]string) (Token, error) {
-	resp, err := c.client.MintToken(ctx, &tokenbrokerv1.MintTokenRequest{
-		Permissions: permissions,
-	})
+// Token requests an installation token for the caller's policy.
+func (c *Client) Token(ctx context.Context) (Token, error) {
+	resp, err := c.client.MintToken(ctx, &tokenbrokerv1.MintTokenRequest{})
 	if err != nil {
 		return Token{}, err
 	}

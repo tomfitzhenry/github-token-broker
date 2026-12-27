@@ -38,40 +38,27 @@ func TestAuthorize(t *testing.T) {
 		},
 	}}
 
-	policy, perms, err := cfg.Authorize(writer, TokenRequest{})
+	policy, err := cfg.Authorize(writer)
 	if err != nil {
 		t.Fatalf("writer: %v", err)
 	}
-	if policy.InstallationID != 7 || perms["contents"] != "write" {
-		t.Fatalf("writer policy = %+v perms = %v", policy, perms)
+	if policy.InstallationID != 7 || policy.Permissions["contents"] != "write" {
+		t.Fatalf("writer policy = %+v", policy)
 	}
 
-	_, perms, err = cfg.Authorize(writer, TokenRequest{
-		Permissions: map[string]string{"contents": "read"},
-	})
-	if err != nil || perms["contents"] != "read" || len(perms) != 1 {
-		t.Fatalf("writer read request: perms=%v err=%v", perms, err)
-	}
-
-	if _, _, err := cfg.Authorize(reader, TokenRequest{
-		Permissions: map[string]string{"contents": "write"},
-	}); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("reader write error = %v, want forbidden", err)
-	}
-
-	policy, perms, err = cfg.Authorize(peersecReader, TokenRequest{})
+	policy, err = cfg.Authorize(peersecReader)
 	if err != nil {
 		t.Fatalf("peersecReader: %v", err)
 	}
-	if policy.InstallationID != 9 || perms["contents"] != "read" {
-		t.Fatalf("peersecReader policy = %+v perms = %v", policy, perms)
+	if policy.InstallationID != 9 || policy.Permissions["contents"] != "read" {
+		t.Fatalf("peersecReader policy = %+v", policy)
 	}
 
-	if _, _, err := cfg.Authorize(Principal{SELinuxType: "svc_other_t"}, TokenRequest{}); !errors.Is(err, ErrForbidden) {
+	if _, err := cfg.Authorize(Principal{SELinuxType: "svc_other_t"}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("unknown selinux type error = %v, want forbidden", err)
 	}
 
-	if _, _, err := cfg.Authorize(Principal{}, TokenRequest{}); !errors.Is(err, ErrForbidden) {
+	if _, err := cfg.Authorize(Principal{}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("empty principal error = %v, want forbidden", err)
 	}
 }

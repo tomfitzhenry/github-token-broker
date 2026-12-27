@@ -18,9 +18,6 @@
 #   GH_VIA_SPIFFE_AUTH               spiffe (default), peersec, or insecure
 #   GH_VIA_SPIFFE_SERVER_ID          SPIFFE ID the broker presents           (required for spiffe)
 #   GH_VIA_SPIFFE_SERVER_SELINUX_TYPE  expected broker SELinux type          (optional for peersec)
-#   GH_VIA_SPIFFE_PERMISSIONS        comma-separated KEY=VALUE list, e.g.
-#                                    contents=read,pull_requests=write
-#                                    (default: whatever the broker policy grants)
 #   SPIFFE_ENDPOINT_SOCKET           SPIRE Workload API socket, if not the default
 
 auth=${GH_VIA_SPIFFE_AUTH:-spiffe}
@@ -48,12 +45,6 @@ if [ "${auth}" = "spiffe" ]; then
   token_args+=(--server-id "${GH_VIA_SPIFFE_SERVER_ID}")
 elif [ "${auth}" = "peersec" ] && [ -n "${GH_VIA_SPIFFE_SERVER_SELINUX_TYPE:-}" ]; then
   token_args+=(--server-selinux-type "${GH_VIA_SPIFFE_SERVER_SELINUX_TYPE}")
-fi
-if [ -n "${GH_VIA_SPIFFE_PERMISSIONS:-}" ]; then
-  IFS=',' read -r -a permissions <<<"${GH_VIA_SPIFFE_PERMISSIONS}"
-  for permission in "${permissions[@]}"; do
-    token_args+=(--permission "${permission}")
-  done
 fi
 # Cap the mint so a machine off the broker's network falls back quickly.
 if token=$(timeout 10 agent-token token "${token_args[@]}" 2>/dev/null); then
