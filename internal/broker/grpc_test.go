@@ -67,21 +67,19 @@ func TestMintTokenRPC(t *testing.T) {
 	id := testID(t, "spiffe://example.org/agent/writer")
 	ctx := context.WithValue(context.Background(), principalKey{}, Principal{SPIFFEID: id})
 
-	resp, err := (&tokenService{broker: b}).MintToken(ctx, &tokenbrokerv1.MintTokenRequest{
-		Repository: "example/repo",
-	})
+	resp, err := (&tokenService{broker: b}).MintToken(ctx, &tokenbrokerv1.MintTokenRequest{})
 	if err != nil {
 		t.Fatalf("MintToken: %v", err)
 	}
 	if resp.GetToken() != "ghs_test" {
 		t.Fatalf("token = %q", resp.GetToken())
 	}
-	if gotBody["repositories"] == nil {
-		t.Fatalf("request body = %v", gotBody)
+	if gotBody["repositories"] != nil {
+		t.Fatalf("request body should omit repositories, got %v", gotBody)
 	}
 }
 
-func TestMintTokenRPCAllowsAnyRepository(t *testing.T) {
+func TestMintTokenRPCIgnoresRepository(t *testing.T) {
 	var gotBody map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
@@ -98,8 +96,6 @@ func TestMintTokenRPCAllowsAnyRepository(t *testing.T) {
 	id := testID(t, "spiffe://example.org/agent/writer")
 	ctx := context.WithValue(context.Background(), principalKey{}, Principal{SPIFFEID: id})
 
-	// The old policies used to list example/repo. The broker no longer rejects
-	// other repositories; the App installation enforces that boundary.
 	resp, err := (&tokenService{broker: b}).MintToken(ctx, &tokenbrokerv1.MintTokenRequest{
 		Repository: "example/other",
 	})
@@ -109,9 +105,8 @@ func TestMintTokenRPCAllowsAnyRepository(t *testing.T) {
 	if resp.GetToken() != "ghs_test" {
 		t.Fatalf("token = %q", resp.GetToken())
 	}
-	repositories, ok := gotBody["repositories"].([]any)
-	if !ok || len(repositories) != 1 || repositories[0] != "other" {
-		t.Fatalf("request body repositories = %v, want [%q]", gotBody["repositories"], "other")
+	if gotBody["repositories"] != nil {
+		t.Fatalf("request body should omit repositories, got %v", gotBody)
 	}
 }
 

@@ -273,27 +273,25 @@ func (s *tokenService) MintToken(ctx context.Context, req *tokenbrokerv1.MintTok
 	}
 
 	policy, permissions, err := s.broker.cfg.Authorize(principal, TokenRequest{
-		Repository:  req.GetRepository(),
 		Permissions: req.GetPermissions(),
 	})
 	if errors.Is(err, ErrForbidden) {
-		s.broker.log.Warn("denied token request", "principal", principal.String(), "repository", req.GetRepository())
+		s.broker.log.Warn("denied token request", "principal", principal.String())
 		return nil, status.Error(codes.PermissionDenied, "requested scope is not permitted")
 	}
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
-	token, err := s.broker.mint(ctx, principal, policy, req.GetRepository(), permissions)
+	token, err := s.broker.mint(ctx, principal, policy, permissions)
 	if err != nil {
-		s.broker.log.Error("mint token", "principal", principal.String(), "repository", req.GetRepository(), "error", err)
+		s.broker.log.Error("mint token", "principal", principal.String(), "error", err)
 		return nil, status.Error(codes.Unavailable, "could not mint GitHub token")
 	}
 
 	s.broker.log.Info(
 		"issued token",
 		"principal", principal.String(),
-		"repository", req.GetRepository(),
 		"permissions", permissionKey(permissions),
 		"expires_at", token.ExpiresAt,
 	)
@@ -307,13 +305,11 @@ func (b *Broker) mint(
 	ctx context.Context,
 	principal Principal,
 	policy Policy,
-	repository string,
 	permissions map[string]string,
 ) (githubapi.Token, error) {
 	key := strings.Join([]string{
 		principal.String(),
 		strconv.FormatInt(policy.InstallationID, 10),
-		strings.ToLower(repository),
 		permissionKey(permissions),
 	}, "|")
 
@@ -324,7 +320,7 @@ func (b *Broker) mint(
 		return githubapi.Token{Token: entry.token, ExpiresAt: entry.expiresAt}, nil
 	}
 
-	token, err := b.github.Mint(ctx, policy.InstallationID, repository, permissions)
+	token, err := b.github.Mint(ctx, policy.InstallationID, permissions)
 	if err != nil {
 		return githubapi.Token{}, err
 	}

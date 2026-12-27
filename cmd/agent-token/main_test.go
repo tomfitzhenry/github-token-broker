@@ -11,10 +11,9 @@ func TestOptionsValidate(t *testing.T) {
 		{
 			name: "spiffe valid",
 			opts: options{
-				broker:     "127.0.0.1:8443",
-				auth:       "spiffe",
-				serverID:   "spiffe://example.org/broker",
-				repository: "owner/repo",
+				broker:   "127.0.0.1:8443",
+				auth:     "spiffe",
+				serverID: "spiffe://example.org/broker",
 			},
 		},
 		{

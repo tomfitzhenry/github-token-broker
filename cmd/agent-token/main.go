@@ -17,8 +17,8 @@ import (
 const usage = `agent-token - obtain a scoped GitHub token from the token broker
 
 Usage:
-  agent-token token --broker ADDR --repository OWNER/REPO [flags]
-  agent-token exec  --broker ADDR --repository OWNER/REPO [flags] -- COMMAND...
+  agent-token token --broker ADDR [flags]
+  agent-token exec  --broker ADDR [flags] -- COMMAND...
   agent-token -h
 
 In spiffe mode (default), the client obtains an X509-SVID from the local SPIRE
@@ -31,7 +31,6 @@ Flags common to both commands:
   --auth MODE                 authentication mode: spiffe, peersec, or insecure (default: spiffe)
   --server-id ID              broker SPIFFE ID (required when --auth=spiffe)
   --server-selinux-type TYPE  expected broker SELinux type (optional when --auth=peersec)
-  --repository REPO           owner/repo to scope the token to
   --permission KEY=VAL        requested permission, repeatable (default: policy defaults)
 
 token also accepts:
@@ -76,16 +75,13 @@ func addFlags(fs *flag.FlagSet, opts *options) {
 	fs.StringVar(&opts.auth, "auth", "spiffe", "authentication mode: spiffe, peersec, or insecure")
 	fs.StringVar(&opts.serverID, "server-id", "", "broker SPIFFE ID (for --auth=spiffe)")
 	fs.StringVar(&opts.serverSELinuxType, "server-selinux-type", "", "expected broker SELinux type (for --auth=peersec)")
-	fs.StringVar(&opts.repository, "repository", "", "owner/repo to scope the token to")
+	fs.StringVar(&opts.repository, "repository", "", "deprecated: ignored; tokens cover all repositories in the installation")
 	fs.Var(&opts.permissions, "permission", "requested permission KEY=VALUE (repeatable)")
 }
 
 func (o *options) validate() error {
 	if o.broker == "" {
 		return fmt.Errorf("--broker is required")
-	}
-	if o.repository == "" {
-		return fmt.Errorf("--repository is required")
 	}
 	switch o.auth {
 	case "spiffe":
@@ -129,7 +125,7 @@ func (o *options) token(ctx context.Context) (agent.Token, error) {
 		return agent.Token{}, err
 	}
 	defer client.Close()
-	return client.Token(ctx, o.repository, o.permissions.values)
+	return client.Token(ctx, o.permissions.values)
 }
 
 func runToken(args []string, stdout, stderr io.Writer) int {
