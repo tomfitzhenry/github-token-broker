@@ -181,19 +181,15 @@ pkgs.testers.nixosTest {
         "SPIFFE_ENDPOINT_SOCKET=unix:///run/spire/agent/public/api.sock "
         f"{shlex.quote(client_binary)} token "
         "--broker 127.0.0.1:8443 "
-        f"--server-id {shlex.quote("${brokerID}")} "
-        "--permission contents=read"
+        f"--server-id {shlex.quote("${brokerID}")}"
     )
 
-    with subtest("the client gets an installation-wide token from the broker"):
+    with subtest("the client gets a policy-scoped installation token from the broker"):
         output = machine.wait_until_succeeds(token_cmd, timeout=180)
         assert output.strip() == "ghs_test_token", output
 
         request = json.loads(machine.succeed("cat /tmp/fake-github-request.json"))
         assert "repositories" not in request, request
-        assert request["permissions"] == {"contents": "read"}, request
-
-    with subtest("policy-denied permissions fail"):
-        machine.fail(token_cmd.replace("--permission contents=read", "--permission contents=write"))
+        assert request["permissions"] == {"contents": "read", "pull_requests": "write"}, request
   '';
 }

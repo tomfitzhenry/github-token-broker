@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/tomfitzhenry/github-token-broker/internal/agent"
@@ -31,7 +30,6 @@ Flags common to both commands:
   --auth MODE                 authentication mode: spiffe, peersec, or insecure (default: spiffe)
   --server-id ID              broker SPIFFE ID (required when --auth=spiffe)
   --server-selinux-type TYPE  expected broker SELinux type (optional when --auth=peersec)
-  --permission KEY=VAL        requested permission, repeatable (default: policy defaults)
 
 token also accepts:
   --env-file FILE             write GH_TOKEN/GITHUB_TOKEN to a 0600 file instead of stdout
@@ -65,8 +63,6 @@ type options struct {
 	auth              string
 	serverID          string
 	serverSELinuxType string
-	repository        string
-	permissions       permissionFlag
 	envFile           string
 }
 
@@ -75,8 +71,6 @@ func addFlags(fs *flag.FlagSet, opts *options) {
 	fs.StringVar(&opts.auth, "auth", "spiffe", "authentication mode: spiffe, peersec, or insecure")
 	fs.StringVar(&opts.serverID, "server-id", "", "broker SPIFFE ID (for --auth=spiffe)")
 	fs.StringVar(&opts.serverSELinuxType, "server-selinux-type", "", "expected broker SELinux type (for --auth=peersec)")
-	fs.StringVar(&opts.repository, "repository", "", "deprecated: ignored; tokens cover all repositories in the installation")
-	fs.Var(&opts.permissions, "permission", "requested permission KEY=VALUE (repeatable)")
 }
 
 func (o *options) validate() error {
@@ -125,7 +119,7 @@ func (o *options) token(ctx context.Context) (agent.Token, error) {
 		return agent.Token{}, err
 	}
 	defer client.Close()
-	return client.Token(ctx, o.permissions.values)
+	return client.Token(ctx)
 }
 
 func runToken(args []string, stdout, stderr io.Writer) int {
@@ -189,33 +183,6 @@ func runExec(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return runCommand(token.Token, command, stdout, stderr)
-}
-
-type permissionFlag struct {
-	values map[string]string
-}
-
-func (p *permissionFlag) String() string {
-	if p == nil || len(p.values) == 0 {
-		return ""
-	}
-	parts := make([]string, 0, len(p.values))
-	for key, value := range p.values {
-		parts = append(parts, key+"="+value)
-	}
-	return strings.Join(parts, ",")
-}
-
-func (p *permissionFlag) Set(value string) error {
-	key, val, ok := strings.Cut(value, "=")
-	if !ok || key == "" || val == "" {
-		return fmt.Errorf("permission must be KEY=VALUE")
-	}
-	if p.values == nil {
-		p.values = make(map[string]string)
-	}
-	p.values[key] = val
-	return nil
 }
 
 func writeEnvFile(path, token string) error {

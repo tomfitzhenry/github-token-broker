@@ -118,11 +118,10 @@ func (c *Config) Validate() error {
 		if policy.InstallationID <= 0 {
 			return fmt.Errorf("policies[%d].installation_id is required", i)
 		}
-		if len(policy.Permissions) == 0 {
-			return fmt.Errorf("policies[%d].permissions is required", i)
-		}
 		for name, value := range policy.Permissions {
-			if _, ok := permissionRank(value); !ok {
+			switch strings.ToLower(value) {
+			case "read", "write":
+			default:
 				return fmt.Errorf("policies[%d].permissions[%q] must be read or write", i, name)
 			}
 		}
@@ -221,21 +220,20 @@ func ParsePolicy(raw string, trustDomain spiffeid.TrustDomain, defaultInstallati
 		}
 		policy.SELinuxType = selinuxRaw
 	}
-	if permsRaw == "" {
-		return Policy{}, fmt.Errorf("policy is missing permissions")
-	}
-	policy.Permissions = make(map[string]string)
-	for _, pair := range strings.Split(permsRaw, ",") {
-		name, value, ok := strings.Cut(strings.TrimSpace(pair), "=")
-		if !ok || strings.TrimSpace(name) == "" || strings.TrimSpace(value) == "" {
-			return Policy{}, fmt.Errorf("permission %q must be name=read|write", pair)
+	if permsRaw != "" {
+		policy.Permissions = make(map[string]string)
+		for _, pair := range strings.Split(permsRaw, ",") {
+			name, value, ok := strings.Cut(strings.TrimSpace(pair), "=")
+			if !ok || strings.TrimSpace(name) == "" || strings.TrimSpace(value) == "" {
+				return Policy{}, fmt.Errorf("permission %q must be name=read|write", pair)
+			}
+			name = strings.TrimSpace(name)
+			value = strings.ToLower(strings.TrimSpace(value))
+			if value != "read" && value != "write" {
+				return Policy{}, fmt.Errorf("permission %q must be read or write", value)
+			}
+			policy.Permissions[name] = value
 		}
-		name = strings.TrimSpace(name)
-		value = strings.TrimSpace(value)
-		if _, ok := permissionRank(value); !ok {
-			return Policy{}, fmt.Errorf("permission %q must be read or write", value)
-		}
-		policy.Permissions[name] = value
 	}
 
 	policy.InstallationID = defaultInstallationID

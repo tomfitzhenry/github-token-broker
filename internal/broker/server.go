@@ -272,18 +272,16 @@ func (s *tokenService) MintToken(ctx context.Context, req *tokenbrokerv1.MintTok
 		return nil, status.Error(codes.Unauthenticated, "client identity required")
 	}
 
-	policy, permissions, err := s.broker.cfg.Authorize(principal, TokenRequest{
-		Permissions: req.GetPermissions(),
-	})
+	policy, err := s.broker.cfg.Authorize(principal)
 	if errors.Is(err, ErrForbidden) {
 		s.broker.log.Warn("denied token request", "principal", principal.String())
-		return nil, status.Error(codes.PermissionDenied, "requested scope is not permitted")
+		return nil, status.Error(codes.PermissionDenied, "principal is not permitted")
 	}
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
-	token, err := s.broker.mint(ctx, principal, policy, permissions)
+	token, err := s.broker.mint(ctx, principal, policy)
 	if err != nil {
 		s.broker.log.Error("mint token", "principal", principal.String(), "error", err)
 		return nil, status.Error(codes.Unavailable, "could not mint GitHub token")
@@ -292,7 +290,6 @@ func (s *tokenService) MintToken(ctx context.Context, req *tokenbrokerv1.MintTok
 	s.broker.log.Info(
 		"issued token",
 		"principal", principal.String(),
-		"permissions", permissionKey(permissions),
 		"expires_at", token.ExpiresAt,
 	)
 	return &tokenbrokerv1.MintTokenResponse{
@@ -305,13 +302,8 @@ func (b *Broker) mint(
 	ctx context.Context,
 	principal Principal,
 	policy Policy,
-	permissions map[string]string,
 ) (githubapi.Token, error) {
-	key := strings.Join([]string{
-		principal.String(),
-		strconv.FormatInt(policy.InstallationID, 10),
-		permissionKey(permissions),
-	}, "|")
+	key := principal.String() + "|" + strconv.FormatInt(policy.InstallationID, 10)
 
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -320,7 +312,7 @@ func (b *Broker) mint(
 		return githubapi.Token{Token: entry.token, ExpiresAt: entry.expiresAt}, nil
 	}
 
-	token, err := b.github.Mint(ctx, policy.InstallationID, permissions)
+	token, err := b.github.Mint(ctx, policy.InstallationID, policy.Permissions)
 	if err != nil {
 		return githubapi.Token{}, err
 	}

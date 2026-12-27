@@ -113,13 +113,10 @@ func TestMintTokenRPCIgnoresRepository(t *testing.T) {
 func TestMintTokenRPCForbidden(t *testing.T) {
 	cfg := testBrokerConfig(t)
 	b := New(cfg, nil)
-	id := testID(t, "spiffe://example.org/agent/reader")
+	id := testID(t, "spiffe://example.org/agent/unknown")
 	ctx := context.WithValue(context.Background(), principalKey{}, Principal{SPIFFEID: id})
 
-	_, err := (&tokenService{broker: b}).MintToken(ctx, &tokenbrokerv1.MintTokenRequest{
-		Repository:  "example/repo",
-		Permissions: map[string]string{"contents": "write"},
-	})
+	_, err := (&tokenService{broker: b}).MintToken(ctx, &tokenbrokerv1.MintTokenRequest{})
 	if status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("code = %v, want PermissionDenied", status.Code(err))
 	}

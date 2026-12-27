@@ -30,14 +30,17 @@ let
           "selinux_type=${policy.selinuxType}"
         else
           "insecure=true";
-      permissions = concatStringsSep "," (
-        map (name: "${name}=${policy.permissions.${name}}") (lib.attrNames policy.permissions)
+      permissions = optionalString (policy.permissions != { }) (
+        ";permissions="
+        + concatStringsSep "," (
+          map (name: "${name}=${policy.permissions.${name}}") (lib.attrNames policy.permissions)
+        )
       );
       installation = optionalString (policy.installationID != null) (
         ";installation_id=${toString policy.installationID}"
       );
     in
-    "${identity};permissions=${permissions}${installation}";
+    "${identity}${permissions}${installation}";
 
   execArgs = [
     "-listen"
@@ -186,7 +189,8 @@ in
             };
             permissions = mkOption {
               type = types.attrsOf (types.enum [ "read" "write" ]);
-              description = "Maximum permissions this identity may request.";
+              default = { };
+              description = "Optional permissions to scope minted tokens to. Empty means all permissions granted to the GitHub App installation.";
             };
           };
         }
